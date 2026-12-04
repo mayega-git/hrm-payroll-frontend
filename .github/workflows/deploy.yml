@@ -1,0 +1,112 @@
+name: Deploy HRM and Payroll fronts
+
+on:
+  push:
+    branches: [monorepo-split-1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-hrm-payroll-fronts
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & push ${{ matrix.service }} image
+    if: github.repository == 'yowyob/kernel-core'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: hrm-front
+            dockerfile: Dockerfile.hrm
+            app_url: https://hrm.yowyob.com
+            app_name: HR Core
+          - service: payroll-front
+            dockerfile: Dockerfile.payroll
+            app_url: https://payroll.yowyob.com
+            app_name: Payroll
+    outputs:
+      sha7: ${{ steps.meta.outputs.sha7 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata
+        id: meta
+        run: |
+          echo "sha7=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ghcr.io/${{ github.repository }}/${{ matrix.service }}:latest
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ matrix.app_url }}
+            NEXT_PUBLIC_APP_NAME=${{ matrix.app_name }}
+            NEXT_PUBLIC_DEFAULT_CURRENCY=XAF
+            NEXT_PUBLIC_DEFAULT_LOCALE=fr
+            NEXT_PUBLIC_SUPPORTED_LOCALES=fr,en
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    name: Deploy to server
+    needs: build
+    if: github.repository == 'yowyob/kernel-core'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare SSH key
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "${{ vars.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copy compose files
+        run: |
+          scp -i ~/.ssh/id_deploy deploy/docker-compose.hrm.yml             "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:${{ vars.HRM_FRONT_DIR }}/docker-compose.prod.yml"
+          scp -i ~/.ssh/id_deploy deploy/docker-compose.payroll.yml             "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}:${{ vars.PAYROLL_FRONT_DIR }}/docker-compose.prod.yml"
+
+      - name: Pull + up HRM and Payroll
+        env:
+          HRM_FRONT_IMAGE: ghcr.io/${{ github.repository }}/hrm-front:sha-${{ needs.build.outputs.sha7 }}
+          PAYROLL_FRONT_IMAGE: ghcr.io/${{ github.repository }}/payroll-front:sha-${{ needs.build.outputs.sha7 }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}" "
+            set -e
+            echo '${{ secrets.GHCR_PAT }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
+            cd '${{ vars.HRM_FRONT_DIR }}'
+            export HRM_FRONT_IMAGE='${HRM_FRONT_IMAGE}'
+            docker compose -f docker-compose.prod.yml pull hrm-front
+            docker compose -f docker-compose.prod.yml up -d
+            docker compose -f docker-compose.prod.yml ps
+            cd '${{ vars.PAYROLL_FRONT_DIR }}'
+            export PAYROLL_FRONT_IMAGE='${PAYROLL_FRONT_IMAGE}'
+            docker compose -f docker-compose.prod.yml pull payroll-front
+            docker compose -f docker-compose.prod.yml up -d
+            docker compose -f docker-compose.prod.yml ps
+            docker image prune -f
+          "

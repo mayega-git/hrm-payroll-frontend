@@ -1,0 +1,36 @@
+name: Mirror monorepo split branch to yowyob
+
+on:
+  push:
+    branches: [monorepo-split-1]
+  workflow_dispatch:
+
+concurrency:
+  group: mirror-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'Savhel/KSM_Kernel_Layer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+
+      - name: Configure yowyob/kernel-core deploy key
+        env:
+          YOWYOB_KERNEL_CORE_DEPLOY_KEY: ${{ secrets.YOWYOB_KERNEL_CORE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$YOWYOB_KERNEL_CORE_DEPLOY_KEY" > ~/.ssh/yowyob_kernel_core_mirror
+          chmod 600 ~/.ssh/yowyob_kernel_core_mirror
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+
+      - name: Push branch to yowyob/kernel-core
+        env:
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/yowyob_kernel_core_mirror -o IdentitiesOnly=yes
+        run: |
+          git push --force git@github.com:yowyob/kernel-core.git "HEAD:refs/heads/${{ github.ref_name }}"

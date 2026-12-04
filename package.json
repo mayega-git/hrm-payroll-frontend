@@ -1,0 +1,21 @@
+{
+  "name": "ksm-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:hrm": "npm run dev --workspace hrm -- -p 3000",
+    "dev:payroll": "npm run dev --workspace payroll -- -p 3001",
+    "build:hrm": "npm run build --workspace hrm",
+    "build:payroll": "npm run build --workspace payroll",
+    "build": "npm run build --workspaces --if-present",
+    "start:hrm": "npm run start --workspace hrm -- -p 3000",
+    "start:payroll": "npm run start --workspace payroll -- -p 3001",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "npm run format --workspaces --if-present"
+  }
+}

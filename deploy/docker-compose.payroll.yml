@@ -1,0 +1,57 @@
+services:
+  payroll-front:
+    image: "${PAYROLL_FRONT_IMAGE:?PAYROLL_FRONT_IMAGE requis}"
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=yowyob"
+      - "traefik.http.routers.payroll-front.rule=Host(`payroll.yowyob.com`)"
+      - "traefik.http.routers.payroll-front.entrypoints=websecure"
+      - "traefik.http.routers.payroll-front.tls=true"
+      - "traefik.http.routers.payroll-front.tls.certresolver=letsencrypt"
+      - "traefik.http.services.payroll-front.loadbalancer.server.port=3000"
+    networks:
+      - payroll-front-net
+      - yowyob
+
+  redis:
+    image: redis:8.6.2-alpine
+    pull_policy: if_not_present
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - payroll-front-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - payroll-front-net
+
+volumes:
+  payroll-front-redis-data:
+
+networks:
+  payroll-front-net:
+    name: payroll-front-net
+  yowyob:
+    external: true
+    name: yowyob

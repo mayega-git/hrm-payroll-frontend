@@ -1,0 +1,57 @@
+services:
+  hrm-front:
+    image: "${HRM_FRONT_IMAGE:?HRM_FRONT_IMAGE requis}"
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=yowyob"
+      - "traefik.http.routers.hrm-front.rule=Host(`hrm.yowyob.com`)"
+      - "traefik.http.routers.hrm-front.entrypoints=websecure"
+      - "traefik.http.routers.hrm-front.tls=true"
+      - "traefik.http.routers.hrm-front.tls.certresolver=letsencrypt"
+      - "traefik.http.services.hrm-front.loadbalancer.server.port=3000"
+    networks:
+      - hrm-front-net
+      - yowyob
+
+  redis:
+    image: redis:8.6.2-alpine
+    pull_policy: if_not_present
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - hrm-front-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - hrm-front-net
+
+volumes:
+  hrm-front-redis-data:
+
+networks:
+  hrm-front-net:
+    name: hrm-front-net
+  yowyob:
+    external: true
+    name: yowyob
