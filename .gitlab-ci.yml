@@ -1,0 +1,95 @@
+# Pipeline de deploiement des deux fronts de ce depot : hrm-front et payroll-front.
+#
+# Tout le contenu du pipeline vit dans ci/modele-service.yml du depot
+# yowyob/yowyob-deploy-agent : le corriger la-bas corrige tous les services d'un
+# coup. Ce fichier ne declare que ce qui est propre a ce depot.
+#
+# PARTICULARITE DE CE DEPOT. Le modele traite UN service par depot : il expose un
+# job qui construit et un job qui deploie. Ici il y a deux applications dans le
+# meme depot, donc ces deux jobs sont neutralises par `when: never` et derives
+# une fois par front avec `extends`. Chaque front garde ainsi son image, son
+# dossier sur le serveur, son conteneur et sa sonde.
+#
+# Voir CAHIER.md dans yowyob/yowyob-deploy-agent.
+
+include:
+  - project: 'stsafack/yowyob-deploy-agent'
+    ref: main
+    file: '/ci/modele-service.yml'
+
+# Ces valeurs servent au job de controle, qui refuse un projet incomplet avant
+# de rien construire. Chaque job les surcharge ensuite avec les siennes.
+variables:
+  SERVICE: hrm-front
+  DOSSIER_DEV: /home/gi/hrm-front
+  CONTENEUR: hrm-front
+  SONDE_DEV: https://hrm.yowyob.com/
+
+# --- les deux jobs du modele, neutralises -----------------------------------
+
+construire-image:
+  rules:
+    - when: never
+
+deployer-developpement:
+  rules:
+    - when: never
+
+# --- HRM ---------------------------------------------------------------------
+
+construire-hrm:
+  extends: construire-image
+  rules:
+    - when: on_success
+  variables:
+    SERVICE: hrm-front
+    # Le depot porte un Dockerfile par application ; le modele construit
+    # `Dockerfile` par defaut, d'ou cette ligne.
+    FICHIER_DOCKER: Dockerfile.hrm
+
+deployer-hrm:
+  extends: deployer-developpement
+  rules:
+    - when: on_success
+  needs: ["construire-hrm"]
+  environment:
+    name: developpement-hrm
+    url: https://hrm.yowyob.com/
+  variables:
+    SERVICE: hrm-front
+    DOSSIER_DEV: /home/gi/hrm-front
+    # Exactement le container_name du compose. S'ils different, le pipeline
+    # deploie puis echoue a la verification : le service tourne et le job est
+    # rouge.
+    CONTENEUR: hrm-front
+    SONDE_DEV: https://hrm.yowyob.com/
+    COMPOSE: deploy/docker-compose.hrm.yml
+    # Le fichier compose ci-dessus porte deux services, le front et son redis.
+    # Nommer le front ici evite de recreer redis a chaque deploiement.
+    SERVICE_COMPOSE: hrm-front
+
+# --- Payroll -----------------------------------------------------------------
+
+construire-payroll:
+  extends: construire-image
+  rules:
+    - when: on_success
+  variables:
+    SERVICE: payroll-front
+    FICHIER_DOCKER: Dockerfile.payroll
+
+deployer-payroll:
+  extends: deployer-developpement
+  rules:
+    - when: on_success
+  needs: ["construire-payroll"]
+  environment:
+    name: developpement-payroll
+    url: https://payroll.yowyob.com/
+  variables:
+    SERVICE: payroll-front
+    DOSSIER_DEV: /home/gi/payroll-front
+    CONTENEUR: payroll-front
+    SONDE_DEV: https://payroll.yowyob.com/
+    COMPOSE: deploy/docker-compose.payroll.yml
+    SERVICE_COMPOSE: payroll-front

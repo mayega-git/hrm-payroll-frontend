@@ -1,0 +1,72 @@
+# Recopie automatique du depot mere vers son miroir dans l'org yowyob.
+#
+# A copier dans .github/workflows/mirror.yml du depot MERE, celui du camarade.
+# C'est ce fichier qui met la chaine en marche : sans lui, rien ne part.
+#
+# Il reprend le mecanisme deja en service sur le noyau
+# (Savhel/KSM_Kernel_Layer, .github/workflows/mirror-to-yowyob.yml), qui a fait
+# ses preuves.
+#
+# Trois choses a adapter, et trois seulement :
+#   - la condition `if:` plus bas, avec le chemin exact du depot mere
+#   - la variable MIROIR, avec le depot de destination dans l'org
+#   - le secret MIROIR_DEPLOY_KEY, a enregistrer dans Settings > Secrets and
+#     variables > Actions du depot mere. Sa valeur est la cle PRIVEE d'une paire
+#     dont la publique est posee en deploy key AVEC DROIT D'ECRITURE sur le
+#     miroir. Sans ce droit d'ecriture la recopie echoue a la derniere etape.
+#
+# Ne declencher que sur les branches qui doivent etre deployees : une branche de
+# travail recopiee dans l'org lancerait un pipeline pour rien.
+
+name: Recopie vers le miroir yowyob
+
+on:
+  push:
+    branches: [master]
+
+# Deux poussees rapprochees ne doivent pas se recopier en parallele : la seconde
+# attend la premiere, sinon l'ordre des commits dans le miroir devient aleatoire.
+concurrency:
+  group: miroir-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  recopier:
+    # Garde-fou : si quelqu'un duplique ce depot, sa copie ne poussera pas dans
+    # le miroir. Remplacer par le chemin exact du depot mere.
+    if: github.repository == 'mayega-git/hrm-payroll-frontend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MIROIR: yowyob/hrm-payroll-frontend
+    steps:
+      - name: Recuperer l historique complet
+        uses: actions/checkout@v4
+        with:
+          # Sans l'historique complet, la poussee vers le miroir est refusee.
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+
+      - name: Preparer la cle de recopie
+        env:
+          CLE: ${{ secrets.MIROIR_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$CLE" > ~/.ssh/miroir
+          chmod 600 ~/.ssh/miroir
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pousser la branche vers le miroir
+        env:
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/miroir -o IdentitiesOnly=yes
+        run: |
+          git push --force "git@github.com:${MIROIR}.git" \
+            "HEAD:refs/heads/${{ github.ref_name }}"
+          echo "branche ${{ github.ref_name }} recopiee vers ${MIROIR}"
+
+# NOTE pour ce depot. Sa branche principale est `master`, et non `main` : c'est
+# elle qui declenche la recopie ci-dessus. Le fichier
+# .github/workflows/mirror-to-yowyob.yml deja present est une copie de celui du
+# noyau : il teste le depot Savhel/KSM_Kernel_Layer, surveille la branche
+# monorepo-split-1 et pousse vers yowyob/kernel-core. Il ne fera jamais rien
+# ici ; le supprimer evite de croire que la recopie est en place.
