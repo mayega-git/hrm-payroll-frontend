@@ -89,13 +89,43 @@ export function discoverContexts(input: LoginInput) {
   );
 }
 
+/**
+ * Défi de second facteur : le noyau le rend (HTTP 202) au lieu d'une session quand le compte a le
+ * MFA actif — tout Business Actor, et tout administrateur. Il faut alors confirmer le code reçu
+ * avec `confirmLoginMfa`.
+ */
+export type MfaChallenge = {
+  nextStep: "CONFIRM_MFA";
+  mfaToken: string;
+  channel?: string | null;
+  codePreview?: string | null;
+  expiresInSeconds: number;
+};
+
+export function isMfaChallenge(value: unknown): value is MfaChallenge {
+  const v = value as Partial<MfaChallenge> | null;
+  return !!v && v.nextStep === "CONFIRM_MFA" && typeof v.mfaToken === "string";
+}
+
 export function selectContext(input: {
   selectionToken: string;
   contextId: string;
   organizationId?: string;
 }) {
-  return callKsm<ContextualLoginResponse>(
+  return callKsm<ContextualLoginResponse | MfaChallenge>(
     "/api/auth/select-context",
+    { method: "POST", body: input, authenticated: false },
+  );
+}
+
+/**
+ * Confirme le code du second facteur. Le noyau rend une session portée par l'espace choisi avant le
+ * défi ; cet espace n'est que dans le jeton (claims `tid` / `oid`), `tenantId` désignant l'espace
+ * « maison » du compte.
+ */
+export function confirmLoginMfa(input: { mfaToken: string; code: string }) {
+  return callKsm<LoginResponse>(
+    "/api/auth/login/mfa/confirm",
     { method: "POST", body: input, authenticated: false },
   );
 }
