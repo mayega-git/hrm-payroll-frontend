@@ -46,6 +46,7 @@ export type RoleSlug =
 export const ROLE_CODE_TO_SLUG: Record<string, RoleSlug> = {
   SUPER_ADMIN: "admin",
   ORGANIZATION_ADMIN: "admin",
+  OWNER: "admin",
   HR_ADMIN: "hr-admin",
   PAYROLL_MANAGER: "payroll-manager",
   PAYROLL_ADMIN: "payroll-manager",
@@ -189,17 +190,11 @@ export function inferRoleSlugFromPermissions(
   const owned = new Set(permissions.map((p) => p.split("#")[0] ?? p));
   const has = (...perms: string[]): boolean => perms.every((p) => owned.has(p));
 
-  // SUPER_ADMIN / ORGANIZATION_ADMIN — only roles holding `tenant:admin`.
   if (has("tenant:admin")) return "admin";
-  // HR_ADMIN ("AdminRH") — full HRM perimeter, marked by employee creation.
   if (has("hrm:employee:create")) return "hr-admin";
-  // PAYROLL_MANAGER ("Gestionnaire de paie") — can run payroll but is not an HR admin
-  // (no employee:create, matched above).
   if (has("hrm:payroll:run")) return "payroll-manager";
-  // OCCUPATIONAL_DOCTOR ("Médecin du travail") — creates medical visits/certificates,
-  // but is neither an HR admin nor a payroll manager (matched above).
+  if (has("hrm:leave:approve")) return "manager";
   if (has("hrm:medical:create")) return "doctor";
-  // Plain EMPLOYEE.
   return "employee";
 }
 
@@ -255,9 +250,12 @@ export function entitledSlugs(
     fromRoles.add("payroll-manager");
     if (!privileged.includes("payroll-manager")) privileged.push("payroll-manager");
   }
-  // The employee self-service space only when the account is an employee.
+  // The employee self-service space when the account is an employee, OR when the
+  // account holds an operational HRM role (manager, hr-admin, doctor, controller,
+  // payroll-manager) — a salaried user always needs their own self-service space.
   const result = [...privileged];
-  if (fromRoles.has("employee")) result.push("employee");
+  const hasOperationalRole = privileged.some((s) => s !== "admin");
+  if (fromRoles.has("employee") || hasOperationalRole) result.push("employee");
   if (result.length > 0) return result;
 
   // Non-migrated single role keeps its legacy flat experience.
@@ -290,14 +288,20 @@ export function activeSlugFromPath(
  * Whether the session may access the Payroll workspace regardless of its
  * primary role slug. The payroll workflow requires HR_ADMIN (validate) and
  * ACCOUNTANT (approve) to act on payroll runs — they are not payroll-managers
- * but need access to the payroll app's route tree.
+ * but need access to the payroll app's route tree. ACCOUNTANT is recognised
+ * by `accounting:post` (the accounting write permission that characterises
+ * the role) since it has no dedicated hrm:payroll:* permission yet.
  */
 export function hasPayrollWorkspaceAccess(
   permissions: readonly string[] | undefined | null,
 ): boolean {
   if (!permissions || permissions.length === 0) return false;
   const owned = new Set(permissions.map((p) => p.split("#")[0] ?? p));
-  return owned.has("hrm:payroll:run") || owned.has("hrm:payroll:validate");
+  return (
+    owned.has("hrm:payroll:run") ||
+    owned.has("hrm:payroll:validate") ||
+    owned.has("accounting:post")
+  );
 }
 
 /** The landing path for a user (their highest-privilege dashboard namespace). */
