@@ -9,24 +9,15 @@ import { toast } from "sonner";
 
 import { isPaieApp } from "@ksm/shared/components/ui/app-brand";
 import { Link, useRouter } from "@ksm/shared/i18n/navigation";
-import { apiFetch, BffApiError } from "@ksm/shared/lib/api-client";
+import { apiFetch } from "@ksm/shared/lib/api-client";
+import { loginErrorKey, MFA_STORAGE_KEY, type LoginStep } from "@ksm/shared/lib/login-errors";
 import { loginSchema, type LoginFormValues } from "@ksm/shared/lib/validation/auth";
-
-type LoginResult = {
-  step: "select_context" | "change_password" | "authenticated";
-  user?: { fullName: string };
-  selectionToken?: string;
-  contexts?: Array<{
-    contextId: string;
-    tenantId: string;
-    organizations: Array<{ organizationId: string; organizationName?: string; organizationCode?: string }>;
-  }>;
-};
 
 export function LoginForm({ reason }: { reason?: string }) {
   const t = useTranslations("auth.login");
   const ts = useTranslations("auth.loginSide");
   const tErrors = useTranslations("errors");
+  const tLogin = useTranslations("errors.login");
   const router = useRouter();
   const [showPassword, setShowPassword] = React.useState(false);
 
@@ -49,27 +40,25 @@ export function LoginForm({ reason }: { reason?: string }) {
 
   async function onSubmit(values: LoginFormValues) {
     try {
-      const result = await apiFetch<LoginResult>("/api/auth/login", { method: "POST", body: values });
+      const result = await apiFetch<LoginStep>("/api/auth/login", { method: "POST", body: values });
       if (result.step === "select_context") {
-        if (typeof window !== "undefined") {
-          if (result.selectionToken) sessionStorage.setItem("hrm.selectionToken", result.selectionToken);
-          if (result.contexts) sessionStorage.setItem("hrm.discoveryContexts", JSON.stringify(result.contexts));
-        }
+        if (result.selectionToken) sessionStorage.setItem("hrm.selectionToken", result.selectionToken);
+        if (result.contexts) sessionStorage.setItem("hrm.discoveryContexts", JSON.stringify(result.contexts));
         router.push("/select-context");
+        return;
+      }
+      if (result.step === "mfa") {
+        sessionStorage.setItem(MFA_STORAGE_KEY, JSON.stringify(result));
+        router.push("/verify");
         return;
       }
       router.push("/dashboard");
     } catch (cause) {
-      if (cause instanceof BffApiError) {
-        if (cause.status === 401 || cause.status === 403) {
-          setError("password", { message: tErrors("unauthorized") });
-          toast.error(tErrors("unauthorized"));
-        } else {
-          toast.error(cause.message);
-        }
-      } else {
-        toast.error(tErrors("unknown"));
+      const key = loginErrorKey(cause, "credentials");
+      if (key === "invalidCredentials") {
+        setError("password", { message: tLogin(key) });
       }
+      toast.error(tLogin(key));
     }
   }
 

@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { Button } from "@ksm/shared/components/ui/button";
 import { Card, CardContent } from "@ksm/shared/components/ui/card";
 import { useRouter } from "@ksm/shared/i18n/navigation";
-import { apiFetch, BffApiError } from "@ksm/shared/lib/api-client";
+import { apiFetch } from "@ksm/shared/lib/api-client";
+import { loginErrorKey, MFA_STORAGE_KEY, type LoginStep } from "@ksm/shared/lib/login-errors";
 import { cn } from "@ksm/shared/lib/utils";
 
 type Org = {
@@ -25,7 +26,7 @@ type Context = {
 
 export function SelectContextForm() {
   const t = useTranslations("auth.selectContext");
-  const tErrors = useTranslations("errors");
+  const tLogin = useTranslations("errors.login");
   const router = useRouter();
 
   const [selectionToken, setSelectionToken] = React.useState<string | null>(null);
@@ -56,19 +57,22 @@ export function SelectContextForm() {
     if (!selectionToken || !pickedContext) return;
     setSubmitting(true);
     try {
-      await apiFetch("/api/auth/select-context", {
+      const result = await apiFetch<LoginStep>("/api/auth/select-context", {
         method: "POST",
         body: { selectionToken, contextId: pickedContext, organizationId: pickedOrg },
       });
       sessionStorage.removeItem("hrm.selectionToken");
       sessionStorage.removeItem("hrm.discoveryContexts");
+      if (result.step === "mfa") {
+        sessionStorage.setItem(MFA_STORAGE_KEY, JSON.stringify(result));
+        router.push("/verify");
+        return;
+      }
       router.push("/dashboard");
     } catch (cause) {
-      if (cause instanceof BffApiError) {
-        toast.error(cause.message);
-      } else {
-        toast.error(tErrors("unknown"));
-      }
+      const key = loginErrorKey(cause, "selection");
+      toast.error(tLogin(key));
+      if (key === "selectionExpired") router.replace("/login");
     } finally {
       setSubmitting(false);
     }

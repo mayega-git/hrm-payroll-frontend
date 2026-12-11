@@ -14,5 +14,18 @@
   "validationError": "Certains champs contiennent des erreurs.",
   "fieldRequired": "Ce champ est obligatoire.",
   "unknown": "Une erreur inattendue est survenue. Réessayez ou contactez le support.",
-  "forgotPasswordHint": "Contactez votre administrateur pour réinitialiser votre mot de passe."
+  "forgotPasswordHint": "Contactez votre administrateur pour réinitialiser votre mot de passe.",
+  "login": {
+    "invalidCredentials": "Adresse email ou mot de passe incorrect.",
+    "tooManyAttempts": "Trop de tentatives de connexion. Patientez quelques minutes avant de réessayer.",
+    "emailNotVerified": "Votre adresse email n'est pas encore vérifiée. Ouvrez le lien reçu par email, puis reconnectez-vous.",
+    "identityReminder": "Connectez-vous avec votre identifiant @yowyob.com : nous venons de vous le rappeler par email.",
+    "noAccess": "Ce compte n'a accès à aucun espace. Demandez à votre organisation de vous inviter.",
+    "spaceDisabled": "Cet espace est désactivé. Contactez son administrateur.",
+    "accessDenied": "Vous n'avez pas accès à cet espace.",
+    "serviceUnavailable": "Le service de connexion ne répond pas. Réessayez dans un instant.",
+    "selectionExpired": "Votre choix d'espace a expiré. Reconnectez-vous.",
+    "mfaInvalidCode": "Code incorrect ou expiré. Vérifiez-le et réessayez.",
+    "mfaExpired": "Le délai de saisie du code est dépassé. Reconnectez-vous pour en recevoir un nouveau."
+  }
 }
