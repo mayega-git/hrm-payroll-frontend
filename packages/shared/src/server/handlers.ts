@@ -36,6 +36,8 @@ export function authenticatedRoute<T>(
  * Same as authenticatedRoute but also asserts the session holds at least one of
  * the required permission codes (the same check is enforced server-side by KSM).
  */
+const ADMINISTRATION_SUPERSETS = ["tenant:admin", "iam:admin", "system:admin"];
+
 export function requirePermissionRoute<T>(
   required: string | string[],
   handler: (session: AppSession) => Promise<T> | T,
@@ -48,7 +50,13 @@ export function requirePermissionRoute<T>(
     const owned = new Set(
       (session.user.permissions ?? []).map((p) => p.split("#")[0] ?? p),
     );
-    if (!list.some((perm) => owned.has(perm))) {
+    // Mirrors KSM's BusinessAccessPolicy: every `administration:*` gate also
+    // accepts tenant:admin, iam:admin and system:admin. Tenant owners (role
+    // OWNER) carry tenant:admin but not the fine-grained administration codes.
+    const accepted = list.some((perm) => perm.startsWith("administration:"))
+      ? [...list, ...ADMINISTRATION_SUPERSETS]
+      : list;
+    if (!accepted.some((perm) => owned.has(perm))) {
       return Response.json(
         {
           ok: false,
