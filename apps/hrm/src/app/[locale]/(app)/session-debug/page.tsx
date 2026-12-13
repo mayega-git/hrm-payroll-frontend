@@ -25,6 +25,11 @@ export default async function SessionDebugPage({ params }: PageProps<"/[locale]/
     "hrm:medical:create", "hrm:contract:read",
   ];
 
+  const normalized = permissions.map((p) => p.split("#")[0] ?? p);
+  const normalizedSet = new Set(normalized);
+  const IDENTITY_PERMISSIONS = ["tenant:admin", "system:admin", "iam:admin"];
+  const canProvisionLogins = IDENTITY_PERMISSIONS.some((p) => normalizedSet.has(p));
+
   const data = {
     user: session.user.fullName,
     email: session.user.email ?? "(none)",
@@ -35,7 +40,9 @@ export default async function SessionDebugPage({ params }: PageProps<"/[locale]/
     inferredFromPermissions: inferred,
     entitledSlugs: entitled,
     defaultSlug: def,
-    keyPermissions: Object.fromEntries(keyPerms.map((p) => [p, permissions.some((x) => x === p || x.startsWith(p + ":"))])),
+    canProvisionLogins,
+    keyPermissions: Object.fromEntries(keyPerms.map((p) => [p, normalized.some((x) => x === p || x.startsWith(p + ":"))])),
+    normalizedPermissions: normalized,
     allPermissions: permissions,
     buildNumber: process.env.NEXT_PUBLIC_BUILD_NUMBER ?? "?",
   };
