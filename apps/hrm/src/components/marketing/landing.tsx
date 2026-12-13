@@ -178,32 +178,6 @@ export async function Landing() {
           <div className="cp">{t("footer.copyright", { year })}</div>
         </div>
       </footer>
-      {process.env.NEXT_PUBLIC_BUILD_NUMBER && (
-        <span
-          title={`Build #${process.env.NEXT_PUBLIC_BUILD_NUMBER} — ${process.env.NEXT_PUBLIC_BUILD_SHA ?? "dev"}`}
-          style={{
-            position: "fixed",
-            bottom: 12,
-            right: 12,
-            zIndex: 9999,
-            width: 32,
-            height: 32,
-            borderRadius: "50%",
-            background: "#1a1a1a",
-            color: "#fff",
-            fontSize: 11,
-            fontWeight: 700,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            boxShadow: "0 2px 8px rgba(0,0,0,.35)",
-            userSelect: "none",
-            cursor: "default",
-          }}
-        >
-          {process.env.NEXT_PUBLIC_BUILD_NUMBER}
-        </span>
-      )}
     </div>
   );
 }
