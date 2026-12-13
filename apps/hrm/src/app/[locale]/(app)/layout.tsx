@@ -29,6 +29,9 @@ export default async function AppLayout({
     expiresAt: session.expiresAt,
   };
 
+  const buildNumber = process.env.NEXT_PUBLIC_BUILD_NUMBER ?? "?";
+  const buildSha = process.env.NEXT_PUBLIC_BUILD_SHA ?? "dev";
+
   return (
     <SessionProvider initialSession={clientSession}>
       <div className="relative grid min-h-screen grid-cols-[252px_1fr]">
@@ -41,6 +44,12 @@ export default async function AppLayout({
       </div>
       <ForcePasswordChangeGate />
       <OutboxSync />
+      <span
+        title={`Build #${buildNumber} — ${buildSha}`}
+        className="fixed bottom-3 right-3 z-50 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground shadow-md select-none"
+      >
+        {buildNumber}
+      </span>
     </SessionProvider>
   );
 }
