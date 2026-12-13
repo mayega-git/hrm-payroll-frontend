@@ -1,20 +1,9 @@
 import createNextIntlPlugin from "next-intl/plugin";
 import type { NextConfig } from "next";
-import { execSync } from "child_process";
-
-function gitInfo() {
-  try {
-    const count = execSync("git rev-list --count HEAD", { encoding: "utf8" }).trim();
-    const sha = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
-    return { count, sha };
-  } catch {
-    return { count: "0", sha: "dev" };
-  }
-}
 
 const withNextIntl = createNextIntlPlugin("../../packages/shared/src/i18n/request.ts");
 
-const { count: buildNumber, sha: buildSha } = gitInfo();
+const BUILD_NUMBER = "1";
 
 const nextConfig: NextConfig = {
   // Build autonome pour l'image Docker (.next/standalone + server.js).
@@ -22,8 +11,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   env: {
     NEXT_PUBLIC_APP_VARIANT: "hrm",
-    NEXT_PUBLIC_BUILD_NUMBER: buildNumber,
-    NEXT_PUBLIC_BUILD_SHA: buildSha,
+    NEXT_PUBLIC_BUILD_NUMBER: BUILD_NUMBER,
   },
   // Le socle partagé est du TS/TSX source (pas de build préalable) → Next doit le transpiler.
   transpilePackages: ["@ksm/shared"],

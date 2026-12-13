@@ -31,14 +31,13 @@ export default async function RootPage({ params }: PageProps<"/[locale]">) {
   }
 
   const build = process.env.NEXT_PUBLIC_BUILD_NUMBER;
-  const sha = process.env.NEXT_PUBLIC_BUILD_SHA ?? "dev";
 
   return (
     <>
       <Landing />
       {build && (
         <span
-          title={`Build #${build} — ${sha}`}
+          title={`Build #${build}`}
           style={{
             position: "fixed",
             bottom: 12,
