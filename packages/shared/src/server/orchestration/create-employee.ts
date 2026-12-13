@@ -2,9 +2,8 @@ import "server-only";
 
 import type { AppSession } from "@ksm/shared/lib/types/auth";
 import { logger } from "@ksm/shared/server/logger";
-import { sendMail } from "@ksm/shared/server/email/mailer";
 import { welcomeMail } from "@ksm/shared/server/email/templates";
-import { createActor } from "@ksm/shared/server/ksm/modules/actors";
+import { sendNotification } from "@ksm/shared/server/ksm/modules/notifications";
 import { assignRole, listRoles } from "@ksm/shared/server/ksm/modules/admin";
 import {
   addDependent,
@@ -16,6 +15,7 @@ import {
 import { upsertPersonalInfo } from "@ksm/shared/server/ksm/modules/employee-profile";
 import { listDocumentSequences, upsertDocumentSequence } from "@ksm/shared/server/ksm/modules/settings";
 import { generateTemporaryPassword, registerUser } from "@ksm/shared/server/ksm/modules/users";
+import { deriveAuthUsername } from "@ksm/shared/server/orchestration/username";
 
 /** Document-numbering type the payroll/HR matricule allocator reads (settings-core). */
 const MATRICULE_DOCUMENT_TYPE = "HRM_MATRICULE";
@@ -123,37 +123,27 @@ export type CreateEmployeeOrchestratedResult = {
 /**
  * Multi-core orchestration for hiring a new employee:
  *
- *   POST /api/actors                          → actor-core (identity)
- *   POST /api/v1/hrm/employees                → hrm-core (employee + initial contract
- *                                                + ANNUAL and SICK leave balances)
+ *   POST /api/v1/hrm/employees                → hrm-core (actor resolve-or-create
+ *                                                + employee + initial contract
+ *                                                + ANNUAL and SICK leave balances
+ *                                                + welcome email via SMTP)
  *   POST /api/auth/register                   → auth-core (login account, temp password)
  *   POST /api/administration/users/{id}/roles → roles-core (EMPLOYEE @ organization)
- *   sendMail(welcome)                         → BFF mailer (smtp / resend / none)
  *
- * Steps after employee creation are best-effort: failure to provision a login or
- * send the welcome mail does NOT roll back the employee, it just surfaces in
- * `warnings` so the caller can retry from the admin UI.
+ * The actor is now provisioned inside hrm-core (resolve-by-email or create),
+ * keeping the hire atomic. The welcome email with credentials is sent by the
+ * BFF after login provisioning, since only the BFF has the temporary password.
+ *
+ * Steps after employee creation are best-effort: failure to provision a login
+ * does NOT roll back the employee, it just surfaces in `warnings` so the
+ * caller can retry from the admin UI.
  */
 export async function createEmployeeOrchestrated(
   input: CreateEmployeeOrchestratedInput,
   session: AppSession,
 ): Promise<CreateEmployeeOrchestratedResult> {
   const warnings: string[] = [];
-
-  // 1. Actor
-  const actor = await createActor(
-    {
-      firstName: input.firstName.trim(),
-      lastName: input.lastName.trim(),
-      email: input.email.trim().toLowerCase(),
-      phoneNumber: input.phoneNumber?.trim() || undefined,
-      gender: input.gender,
-      nationality: input.nationality,
-      birthDate: input.birthDate,
-    },
-    session,
-  );
-  logger.info({ actorId: actor.id }, "orchestration.employee_actor_created");
+  const emailUsername = input.email.trim().toLowerCase();
 
   // Ensure the organisation can allocate a matricule (provisions the HRM_MATRICULE
   // sequence on first hire for freshly-created orgs). Best-effort.
@@ -161,12 +151,16 @@ export async function createEmployeeOrchestrated(
     await ensureMatriculeSequence(session, session.workspace.organizationId);
   }
 
-  // 2. Employee
+  // 1. Employee (hrm-core resolves or creates the actor by email, then hires the employee,
+  // then sends the welcome email transactionally).
   let employee: EmployeeResponse;
   try {
     employee = await createEmployee(
       {
-        actorId: actor.id,
+        email: emailUsername,
+        firstName: input.firstName.trim(),
+        lastName: input.lastName.trim(),
+        phoneNumber: input.phoneNumber?.trim() || undefined,
         numCnps: input.numCnps?.trim() || undefined,
         categorie: input.categorie,
         echelon: input.echelon?.trim() || undefined,
@@ -180,7 +174,7 @@ export async function createEmployeeOrchestrated(
       session,
     );
     logger.info(
-      { employeeId: employee.id, actorId: actor.id, matricule: employee.matricule },
+      { employeeId: employee.id, actorId: employee.actorId, matricule: employee.matricule },
       "orchestration.employee_created",
     );
 
@@ -230,27 +224,29 @@ export async function createEmployeeOrchestrated(
     }
   } catch (cause) {
     logger.error(
-      { actorId: actor.id, cause: String(cause) },
+      { email: emailUsername, cause: String(cause) },
       "orchestration.employee_creation_failed",
     );
     throw cause;
   }
 
-  // 3. Login provisioning (best-effort).
+  const actorId = employee.actorId;
+
+  // 2. Login provisioning (best-effort).
   // Only a tenant admin (SUPER_ADMIN) may create login accounts — `/api/auth/register`
   // is gated by `canManageIdentity` = {system:admin, iam:admin, tenant:admin}. An HR
   // admin (DRH) can create the employee record but NOT its credentials, so we skip the
   // step cleanly instead of letting it 403 mid-flow. The SuperAdmin provisions the login.
+  // The welcome email is sent transactionally by hrm-core, so we do not send it here.
   const provisionLogin = input.provisionLogin ?? true;
-  const sendWelcomeEmail = input.sendWelcomeEmail ?? true;
   let login: CreateEmployeeOrchestratedResult["login"];
   let loginSkipped: CreateEmployeeOrchestratedResult["loginSkipped"];
 
   if (provisionLogin && !canProvisionLogins(session)) {
     loginSkipped = "forbidden";
-    logger.info({ actorId: actor.id }, "orchestration.employee_login_skipped_forbidden");
+    logger.info({ actorId }, "orchestration.employee_login_skipped_forbidden");
   } else if (provisionLogin) {
-    const username = input.email.trim().toLowerCase();
+    const username = deriveAuthUsername(emailUsername, actorId);
     const temporaryPassword = generateTemporaryPassword();
 
     try {
@@ -261,16 +257,16 @@ export async function createEmployeeOrchestrated(
       // is reused (common in dev/testing). The login is keyed by email/username.
       const user = await registerUser(
         {
-          actorId: actor.id,
+          actorId,
           username,
-          email: username,
+          email: emailUsername,
           password: temporaryPassword,
           authProvider: "LOCAL",
           forcePasswordChange: true,
         },
         session,
       );
-      logger.info({ userId: user.id, actorId: actor.id }, "orchestration.employee_user_registered");
+      logger.info({ userId: user.id, actorId }, "orchestration.employee_user_registered");
 
       // 4. Assign EMPLOYEE role @ ORGANIZATION
       let rolesAssigned = 0;
@@ -305,24 +301,41 @@ export async function createEmployeeOrchestrated(
         warnings.push("No organization in session — EMPLOYEE role not assigned.");
       }
 
-      // 5. Welcome email (best-effort).
+      // 5. Send welcome email with credentials (best-effort).
       let welcomeMailSent = false;
-      let welcomeMailProvider = "skipped";
-      if (sendWelcomeEmail) {
-        const mail = welcomeMail({
-          firstName: input.firstName.trim(),
-          lastName: input.lastName.trim(),
-          email: username,
-          matricule: employee.matricule,
-          temporaryPassword,
-          organizationName: session.workspace?.organizationName ?? "KSM HRM",
-          locale: input.locale ?? "fr",
-        });
-        const result = await sendMail({ to: username, ...mail });
-        welcomeMailSent = result.ok;
-        welcomeMailProvider = result.provider;
-        if (!result.ok) {
-          warnings.push(`Welcome email failed (${result.provider}): ${result.error}`);
+      let welcomeMailProvider = "none";
+      const sendWelcome = input.sendWelcomeEmail ?? true;
+      if (sendWelcome) {
+        try {
+          const orgName = session.workspace?.organizationName ?? session.workspace?.tenantName ?? "";
+          const mail = welcomeMail({
+            firstName: input.firstName,
+            lastName: input.lastName,
+            email: username,
+            matricule: employee.matricule,
+            temporaryPassword,
+            organizationName: orgName,
+            locale: input.locale ?? "fr",
+          });
+          await sendNotification(
+            {
+              recipientAddress: username,
+              channel: "EMAIL",
+              subject: mail.subject,
+              body: mail.html,
+              metadata: { application: "HRM" },
+            },
+            session,
+          );
+          welcomeMailSent = true;
+          welcomeMailProvider = "backend-notification";
+          logger.info({ to: username }, "orchestration.employee_welcome_email_sent");
+        } catch (cause) {
+          logger.warn(
+            { to: username, cause: String(cause) },
+            "orchestration.employee_welcome_email_failed",
+          );
+          warnings.push(`Welcome email failed: ${errorMessage(cause)}`);
         }
       }
 
@@ -337,7 +350,7 @@ export async function createEmployeeOrchestrated(
       };
     } catch (cause) {
       logger.error(
-        { actorId: actor.id, cause: String(cause) },
+        { actorId, cause: String(cause) },
         "orchestration.employee_login_provisioning_failed",
       );
       warnings.push(`Login provisioning failed: ${errorMessage(cause)}`);
@@ -345,7 +358,7 @@ export async function createEmployeeOrchestrated(
   }
 
   return {
-    actorId: actor.id,
+    actorId,
     employeeId: employee.id,
     matricule: employee.matricule,
     status: employee.status,

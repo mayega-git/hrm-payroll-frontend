@@ -5,6 +5,7 @@ import { logger } from "@ksm/shared/server/logger";
 import { createActor } from "@ksm/shared/server/ksm/modules/actors";
 import { assignRole } from "@ksm/shared/server/ksm/modules/admin";
 import { generateTemporaryPassword, registerUser } from "@ksm/shared/server/ksm/modules/users";
+import { deriveAuthUsername } from "@ksm/shared/server/orchestration/username";
 
 export type CreateUserInput = {
   firstName: string;
@@ -56,7 +57,6 @@ export async function createUserOrchestrated(
   const warnings: string[] = [];
   const temporaryPassword = generateTemporaryPassword();
   const forcePasswordChange = input.forcePasswordChange ?? true;
-  const username = input.email.trim().toLowerCase();
 
   // 1. Actor
   const actor = await createActor(
@@ -72,6 +72,8 @@ export async function createUserOrchestrated(
     session,
   );
   logger.info({ actorId: actor.id }, "orchestration.actor_created");
+
+  const username = deriveAuthUsername(input.email, actor.id);
 
   // 2. User account
   const user = await registerUser(
