@@ -40,8 +40,8 @@ export default async function RootPage({ params }: PageProps<"/[locale]">) {
           title={`Build #${build}`}
           style={{
             position: "fixed",
-            bottom: 12,
-            right: 12,
+            top: 12,
+            left: 12,
             zIndex: 9999,
             width: 32,
             height: 32,
