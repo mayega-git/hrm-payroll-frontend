@@ -311,7 +311,8 @@ export async function createEmployeeOrchestrated(
           const mail = welcomeMail({
             firstName: input.firstName,
             lastName: input.lastName,
-            email: username,
+            email: emailUsername,
+            loginUsername: username,
             matricule: employee.matricule,
             temporaryPassword,
             organizationName: orgName,
@@ -319,7 +320,7 @@ export async function createEmployeeOrchestrated(
           });
           await sendNotification(
             {
-              recipientAddress: username,
+              recipientAddress: emailUsername,
               channel: "EMAIL",
               subject: mail.subject,
               body: mail.html,

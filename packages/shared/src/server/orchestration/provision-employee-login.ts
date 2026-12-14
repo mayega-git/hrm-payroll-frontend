@@ -108,6 +108,7 @@ export async function provisionEmployeeLoginOrchestrated(
       firstName,
       lastName,
       email,
+      loginUsername: username,
       matricule: employee.matricule,
       temporaryPassword,
       organizationName: session.workspace?.organizationName ?? "KSM HRM",

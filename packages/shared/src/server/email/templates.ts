@@ -9,9 +9,12 @@ const DEFAULT_BRAND: EmailBrandRef = { name: "KSM HRM" };
 export type WelcomeMailInput = {
   firstName: string;
   lastName: string;
+  /** Adresse personnelle de l'employé — sert d'adresse de récupération, pas d'identifiant de login. */
   email: string;
+  /** Nom d'utilisateur de login (auth-core). Login canonique = `${loginUsername}@yowyob.com`. */
+  loginUsername: string;
   matricule: string;
-  temporaryPassword: string;
+  temporaryPassword?: string;
   organizationName: string;
   locale?: "fr" | "en";
 };
@@ -46,14 +49,18 @@ function frText(c: Ctx): string {
     `Matricule : ${c.matricule}`,
     ``,
     `Identifiants de connexion :`,
-    `  Email   : ${c.email}`,
-    `  Mot de passe temporaire : ${c.temporaryPassword}`,
+    `  Nom d'utilisateur : ${c.loginUsername}`,
+    `  Email de connexion : ${c.loginUsername}@yowyob.com`,
+    c.temporaryPassword
+      ? `  Mot de passe temporaire : ${c.temporaryPassword}`
+      : `  Mot de passe : sera communiqué par votre administrateur système.`,
     ``,
+    `Adresse de récupération : ${c.email}`,
     `Lien de connexion : ${c.loginUrl}`,
     ``,
-    `Pour des raisons de sécurité, ce mot de passe est temporaire.`,
-    `À votre première connexion, l'application vous demandera de le remplacer`,
-    `par un mot de passe personnel.`,
+    c.temporaryPassword
+      ? `Pour des raisons de sécurité, ce mot de passe est temporaire.\nÀ votre première connexion, l'application vous demandera de le remplacer\npar un mot de passe personnel.`
+      : `Votre compte sera activé prochainement par votre administrateur système.`,
     ``,
     `Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.`,
     ``,
@@ -69,14 +76,18 @@ function enText(c: Ctx): string {
     `Employee ID: ${c.matricule}`,
     ``,
     `Sign-in credentials:`,
-    `  Email    : ${c.email}`,
-    `  Temp pwd : ${c.temporaryPassword}`,
+    `  Username   : ${c.loginUsername}`,
+    `  Login email: ${c.loginUsername}@yowyob.com`,
+    c.temporaryPassword
+      ? `  Temp pwd   : ${c.temporaryPassword}`
+      : `  Password   : will be shared by your system administrator.`,
     ``,
+    `Recovery email: ${c.email}`,
     `Sign-in link: ${c.loginUrl}`,
     ``,
-    `For security reasons, this password is temporary.`,
-    `On your first sign-in, you will be prompted to replace it with`,
-    `a personal password.`,
+    c.temporaryPassword
+      ? `For security reasons, this password is temporary.\nOn your first sign-in, you will be prompted to replace it with\na personal password.`
+      : `Your account will be activated soon by your system administrator.`,
     ``,
     `If you did not request this, please ignore this message.`,
     ``,
@@ -95,10 +106,14 @@ function frHtml(c: Ctx): string {
     </p>
     <p style="margin:0 0 8px 0;">Vos identifiants de connexion&nbsp;:</p>
     <table cellpadding="0" cellspacing="0" style="margin:0 0 22px 0;font:13px/1.4 ui-sans-serif,system-ui;">
-      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Email</td>
-          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.email)}</b></td></tr>
-      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Mot de passe temporaire</td>
-          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.temporaryPassword)}</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Nom d'utilisateur</td>
+          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.loginUsername)}</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Email de connexion</td>
+          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.loginUsername)}@yowyob.com</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">${c.temporaryPassword ? "Mot de passe temporaire" : "Mot de passe"}</td>
+          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.temporaryPassword ?? "à communiquer par l'administrateur")}</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Adresse de récupération</td>
+          <td style="padding:4px 0;font-family:monospace">${escape(c.email)}</td></tr>
     </table>
     <p style="margin:0 0 22px 0;">
       <a href="${escape(c.loginUrl)}"
@@ -129,10 +144,14 @@ function enHtml(c: Ctx): string {
     </p>
     <p style="margin:0 0 8px 0;">Your sign-in credentials:</p>
     <table cellpadding="0" cellspacing="0" style="margin:0 0 22px 0;font:13px/1.4 ui-sans-serif,system-ui;">
-      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Email</td>
-          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.email)}</b></td></tr>
-      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Temp. password</td>
-          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.temporaryPassword)}</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Username</td>
+          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.loginUsername)}</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Login email</td>
+          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.loginUsername)}@yowyob.com</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">${c.temporaryPassword ? "Temp. password" : "Password"}</td>
+          <td style="padding:4px 0;font-family:monospace"><b>${escape(c.temporaryPassword ?? "to be shared by administrator")}</b></td></tr>
+      <tr><td style="padding:4px 12px 4px 0;color:#6B7280">Recovery email</td>
+          <td style="padding:4px 0;font-family:monospace">${escape(c.email)}</td></tr>
     </table>
     <p style="margin:0 0 22px 0;">
       <a href="${escape(c.loginUrl)}"
