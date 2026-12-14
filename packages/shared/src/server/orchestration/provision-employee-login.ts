@@ -2,8 +2,8 @@ import "server-only";
 
 import type { AppSession } from "@ksm/shared/lib/types/auth";
 import { logger } from "@ksm/shared/server/logger";
-import { sendMail } from "@ksm/shared/server/email/mailer";
 import { welcomeMail } from "@ksm/shared/server/email/templates";
+import { sendNotification } from "@ksm/shared/server/ksm/modules/notifications";
 import { assignRole, listRoles } from "@ksm/shared/server/ksm/modules/admin";
 import { getEmployee } from "@ksm/shared/server/ksm/modules/employees";
 import { generateTemporaryPassword, registerUser } from "@ksm/shared/server/ksm/modules/users";
@@ -114,11 +114,23 @@ export async function provisionEmployeeLoginOrchestrated(
       organizationName: session.workspace?.organizationName ?? "KSM HRM",
       locale: input.locale ?? "fr",
     });
-    const result = await sendMail({ to: email, ...mail });
-    welcomeMailSent = result.ok;
-    welcomeMailProvider = result.provider;
-    if (!result.ok) {
-      warnings.push(`Welcome email failed (${result.provider}): ${result.error}`);
+    try {
+      await sendNotification(
+        {
+          recipientAddress: email,
+          channel: "EMAIL",
+          subject: mail.subject,
+          body: mail.html,
+          metadata: { application: "HRM" },
+        },
+        session,
+      );
+      welcomeMailSent = true;
+      welcomeMailProvider = "ksm-notifications";
+    } catch (cause) {
+      welcomeMailSent = false;
+      welcomeMailProvider = "ksm-notifications";
+      warnings.push(`Welcome email failed: ${cause instanceof Error ? cause.message : String(cause)}`);
     }
   }
 
