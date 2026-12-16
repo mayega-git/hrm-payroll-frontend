@@ -5,7 +5,7 @@
 1. **Aucun héritage entre rôles.** Chaque rôle est une liste plate de permissions (`roles_core.role.permissions`).
 2. **Le DRH (`HR_DIRECTOR`) est défini dans la démo (V68) et, depuis la correction E1 sur la branche `hrm/payroll`, dans les modèles de rôles du kernel.** Il n'a aucun espace dans le frontend : il arrive dans l'Espace employé et ne peut y mener aucun de ses cas d'utilisation.
 3. **Les permissions `hrm:*` de chaque rôle sont incluses dans celles de `HR_ADMIN`** : le DRH en a 27, l'Admin RH 55.
-4. **Manager, Comptable/DAF et Contrôleur n'ont pas non plus d'espace propre.**
+4. **Manager et Comptable/DAF n'ont pas non plus d'espace propre.** Le rôle `HR_CONTROLLER` est supprimé : ses permissions (consultation globale des domaines RH et KPI) sont intégralement couvertes par `HR_ADMIN`.
 5. **Avec un seul rôle par compte, l'organisation de démo HRM+Paie n'a aucun écran permettant de valider une paie** (écart E12).
 6. **Un cycle de paie ne peut pas atteindre `PAID`, donc pas être clôturé** (écart E14).
 
@@ -99,7 +99,6 @@ Libre-service sans permission (il suffit d'être connecté) : `/leaves/mine`, `/
 | Gestionnaire de paie | `PAYROLL_MANAGER` | `payroll` | Paie |
 | Administrateur paie autonome | `PAYROLL_ADMIN` | `payroll.standalone` | Paie |
 | Médecin du travail | `OCCUPATIONAL_DOCTOR` | `doctor` | HRM : Médecine du travail |
-| Contrôleur de gestion RH | `HR_CONTROLLER` | `controller` | HRM : Employé (l'espace Contrôle est inaccessible) |
 
 **Attribution des rôles :** l'administrateur système attribue toutes les fonctions (Admin RH, DRH, Comptable, Gestionnaire de paie, Médecin : un titulaire ; Manager, Recruteur : plusieurs). La délégation au DRH a été écartée : elle sortait des modules HRM et paie. `EMPLOYEE` est attribué automatiquement à la création du compte d'un employé.
 
@@ -207,7 +206,6 @@ L'Admin RH possède les 55 permissions `hrm:*`, y compris celles du libre-servic
 | Administrateur paie autonome | Toute la paie, validation comprise (UC-06 à UC-08) | `hrm:payroll:read`, `hrm:payroll:run`, `hrm:payroll:validate` | Paie, dont la gestion locale des employés |
 | Médecin du travail | Visites, certificats, convocations, rapport d'activité | `hrm:medical:create` : saisir<br>`hrm:medical:read` : dossier complet | HRM, Médecine du travail |
 | Médecin du travail | Consulter les employés | `hrm:employee:read`, `hrm:contract:read`, `hrm:dependent:read` : consulter | HRM, Médecine du travail |
-| Contrôleur de gestion RH | Consulter les domaines RH, créer des KPI | les `hrm:*:read` marqués CTL en §6 et `hrm:kpi:create` | API. Espace Contrôle inaccessible |
 
 ### 5.8 Acteurs système
 

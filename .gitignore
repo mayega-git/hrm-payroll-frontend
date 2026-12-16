@@ -19,8 +19,9 @@ next-env.d.ts
 # env files (keep .env.example tracked)
 .env
 .env*.local
-.env.hrm
-.env.payroll
+.env.hrm*
+.env.payroll*
+*.zip
 
 # editors / IDE
 /.idea
@@ -46,5 +47,9 @@ comptes-utilisateurs.txt
 dump.rdb
 modif.txt
 medical_fix.txt
+*.local.md
+*.local.*
+RAPPORT-*.local.md
+AUDIT-BUGS*.local.md
 /outputs
 
