@@ -338,14 +338,17 @@ function AddCandidateDialog({
   const [coverFileId, setCoverFileId] = React.useState<string>("");
   const [uploading, setUploading] = React.useState<"cv" | "cover" | null>(null);
 
-  React.useEffect(() => {
-    if (!open) {
-      reset({ nom: "", prenom: "", candidatEmail: "", candidatTelephone: "" });
-      setCvFileId("");
-      setCoverFileId("");
-      setUploading(null);
-    }
-  }, [open, reset]);
+  function resetState() {
+    reset({ nom: "", prenom: "", candidatEmail: "", candidatTelephone: "" });
+    setCvFileId("");
+    setCoverFileId("");
+    setUploading(null);
+  }
+
+  function handleClose() {
+    resetState();
+    onClose();
+  }
 
   async function upload(kind: "cv" | "cover", file: File) {
     setUploading(kind);
@@ -381,6 +384,7 @@ function AddCandidateDialog({
       }),
     onSuccess: () => {
       toast.success(t("title"));
+      resetState();
       onCreated();
     },
     onError: (cause) => {
@@ -392,12 +396,12 @@ function AddCandidateDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       size="lg"
       title={t("title")}
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={handleClose}>
             {tCommon("actions.cancel")}
           </Button>
           <Button

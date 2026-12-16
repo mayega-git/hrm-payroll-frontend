@@ -8,7 +8,10 @@ export default async function SessionDebugPage({ params }: PageProps<"/[locale]/
   setRequestLocale(locale);
 
   const session = await readSession();
-  if (!session) redirect({ href: "/login", locale });
+  if (!session) {
+    redirect({ href: "/login", locale });
+    return null;
+  }
 
   const roles = session.user.roles ?? [];
   const permissions = session.user.permissions ?? [];

@@ -283,24 +283,30 @@ function TxDialog({
   const t = useTranslations("budget.detail");
   const tCommon = useTranslations("common");
   const [montant, setMontant] = React.useState<string>("");
-  React.useEffect(() => {
-    if (!open) setMontant("");
-  }, [open]);
+
+  function handleClose() {
+    setMontant("");
+    onClose();
+  }
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title={kind === "engage" ? t("engageTitle") : t("realiseTitle")}
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={handleClose}>
             {tCommon("actions.cancel")}
           </Button>
           <Button
             type="button"
             disabled={!Number(montant) || loading}
-            onClick={() => onConfirm(Number(montant))}
+            onClick={() => {
+              const value = Number(montant);
+              setMontant("");
+              onConfirm(value);
+            }}
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             {kind === "engage" ? t("engageConfirm") : t("realiseConfirm")}

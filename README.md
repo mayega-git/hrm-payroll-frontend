@@ -10,9 +10,11 @@ Application Next.js 16 autonome pour le portail RH (**HR Core**).
 
 ## Commandes
 
-Depuis la racine du dépôt :
-- `npm run dev:hrm` : démarrer en développement (port 3000)
-- `npm run build:hrm` : build de production
-
-Ou directement dans `apps/hrm/` :
-- `npm run dev` / `npm run build` / `npm run typecheck` / `npm run lint`
+Depuis ce dossier (`hrm-frontend/`) :
+- `npm install` : installer les dépendances
+- `npm run dev` : démarrer en développement sur le port **3002** (`http://localhost:3002`)
+- `npm run build` : build de production (sortie `standalone`)
+- `npm run start` : démarrer le build de production
+- `npm run typecheck` : vérification TypeScript (`tsc --noEmit`)
+- `npm run lint` : vérification ESLint
+- `npm run format` : formatage Prettier

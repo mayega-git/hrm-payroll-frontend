@@ -465,7 +465,7 @@ export function AddContractDialog({
                     <strong>{t(`contractType.${activeContract.type as ContractType}`)}</strong> actif
                     depuis le{" "}
                     <strong>{formatDate(activeContract.dateDebut, { locale: "fr" })}</strong>.
-                    Pour créer un nouveau contrat, résiliez d'abord le contrat existant.
+                    Pour créer un nouveau contrat, résiliez d&apos;abord le contrat existant.
                   </p>
                 </div>
               </div>

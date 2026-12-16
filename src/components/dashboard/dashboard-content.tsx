@@ -90,14 +90,15 @@ export function DashboardContent() {
   const { session } = useSession();
   const isHrManager = useCan(["hrm:leave:approve", "hrm:employee:create"]);
 
-  // Plain employees only see their own data
-  if (session && !isHrManager) return <EmployeeDashboard />;
-
   const query = useQuery({
     queryKey: ["hrm", "dashboard"],
     queryFn: () => apiFetch<DashboardPayload>("/api/hrm/dashboard"),
+    enabled: Boolean(session && isHrManager),
     refetchInterval: 60_000,
   });
+
+  // Plain employees only see their own data
+  if (session && !isHrManager) return <EmployeeDashboard />;
 
   if (!session) return null;
   const user = session.user;
@@ -394,32 +395,41 @@ function DonutChart({ items, total }: { items: { code: string; count: number }[]
   const r = (size - thick) / 2;
   const cx = size / 2, cy = size / 2;
   const sum = Math.max(1, items.reduce((a, b) => a + b.count, 0));
-  let offset = 0;
+  const len = 2 * Math.PI * r;
+  const segments = items.reduce<
+    Array<{ code: string; color: string; dash: string; dashOffset: number }>
+  >((acc, it, idx) => {
+    const prevOffset = acc.length === 0 ? 0 : acc[acc.length - 1]!.dashOffset * -1;
+    const prevLen =
+      acc.length === 0 ? 0 : Number(acc[acc.length - 1]!.dash.split(" ")[0] ?? 0);
+    const offset = prevOffset + prevLen;
+    const frac = it.count / sum;
+    acc.push({
+      code: it.code,
+      color: DEPT_COLORS[idx % DEPT_COLORS.length]!,
+      dash: `${frac * len} ${len - frac * len}`,
+      dashOffset: -offset,
+    });
+    return acc;
+  }, []);
   return (
     <div className="relative" style={{ width: size, height: size }}>
       <svg viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90">
         <circle cx={cx} cy={cy} r={r} fill="none" stroke="#F3F4F6" strokeWidth={thick} />
-        {items.map((it, idx) => {
-          const frac = it.count / sum;
-          const len = 2 * Math.PI * r;
-          const dash = `${frac * len} ${len - frac * len}`;
-          const dashOffset = -offset;
-          offset += frac * len;
-          return (
-            <circle
-              key={it.code}
-              cx={cx}
-              cy={cy}
-              r={r}
-              fill="none"
-              stroke={DEPT_COLORS[idx % DEPT_COLORS.length]}
-              strokeWidth={thick}
-              strokeDasharray={dash}
-              strokeDashoffset={dashOffset}
-              strokeLinecap="butt"
-            />
-          );
-        })}
+        {segments.map((seg) => (
+          <circle
+            key={seg.code}
+            cx={cx}
+            cy={cy}
+            r={r}
+            fill="none"
+            stroke={seg.color}
+            strokeWidth={thick}
+            strokeDasharray={seg.dash}
+            strokeDashoffset={seg.dashOffset}
+            strokeLinecap="butt"
+          />
+        ))}
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">
         <div>

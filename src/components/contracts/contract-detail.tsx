@@ -311,7 +311,18 @@ function TerminateDialog({
 
 const CONTRACT_TYPES: ContractType[] = ["CDI", "CDD", "STAGE", "INTERIM"];
 
-function EditContractDialog({
+function EditContractDialog(props: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: (body: UpdateContractRequest) => void;
+  isPending: boolean;
+  contract: ContractResponse;
+}) {
+  if (!props.open) return null;
+  return <EditContractDialogBody key={props.contract.id} {...props} />;
+}
+
+function EditContractDialogBody({
   open,
   onClose,
   onConfirm,
@@ -340,18 +351,6 @@ function EditContractDialog({
   const [essai, setEssai] = React.useState(
     contract.periodeEssai != null ? String(contract.periodeEssai) : "",
   );
-
-  // Re-seed from the contract each time the dialog opens.
-  React.useEffect(() => {
-    if (!open) return;
-    setType(contract.type);
-    setPosition(contract.position ?? "");
-    setDateDebut(contract.dateDebut?.slice(0, 10) ?? "");
-    setDateFin(contract.dateFin?.slice(0, 10) ?? "");
-    setSalaireBase(String(contract.salaireBase ?? ""));
-    setAvantages(contract.avantagesNature != null ? String(contract.avantagesNature) : "");
-    setEssai(contract.periodeEssai != null ? String(contract.periodeEssai) : "");
-  }, [open, contract]);
 
   const valid = !!dateDebut && Number(salaireBase) > 0;
 

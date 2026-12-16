@@ -273,14 +273,17 @@ function GenerateDialog({
   const [uploading, setUploading] = React.useState(false);
   const [generating, setGenerating] = React.useState(false);
 
-  React.useEffect(() => {
-    if (!open) {
-      setFileId("");
-      setFileName("");
-      setUploading(false);
-      setGenerating(false);
-    }
-  }, [open]);
+  function resetState() {
+    setFileId("");
+    setFileName("");
+    setUploading(false);
+    setGenerating(false);
+  }
+
+  function handleClose() {
+    resetState();
+    onClose();
+  }
 
   async function upload(file: File) {
     setUploading(true);
@@ -311,6 +314,7 @@ function GenerateDialog({
       });
       const json = (await res.json()) as { ok: boolean; message?: string };
       if (!res.ok || !json.ok) throw new Error(json.message ?? "generate failed");
+      resetState();
       onSuccess();
     } catch (cause) {
       if (cause instanceof Error) toast.error(cause.message);
@@ -330,12 +334,12 @@ function GenerateDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       title={t("title")}
       subtitle={t("subtitle")}
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={generating}>
+          <Button type="button" variant="ghost" onClick={handleClose} disabled={generating}>
             {cancelLabel}
           </Button>
           <Button type="button" disabled={!fileId || generating} onClick={confirm}>

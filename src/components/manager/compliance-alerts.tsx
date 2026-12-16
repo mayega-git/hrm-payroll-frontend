@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -33,6 +34,8 @@ export function ComplianceAlerts() {
   const contracts = data?.contractAlerts ?? [];
   const medical = data?.medicalAlerts ?? [];
 
+  const [now] = useState(() => Date.now());
+
   if (isLoading) {
     return (
       <div className="grid place-items-center py-20">
@@ -42,7 +45,7 @@ export function ComplianceAlerts() {
   }
 
   function daysUntil(dateStr: string): number {
-    return Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86_400_000);
+    return Math.ceil((new Date(dateStr).getTime() - now) / 86_400_000);
   }
 
   return (
